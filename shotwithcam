@@ -1,0 +1,155 @@
+shotwithcam
+├── server.js
+├── package.json
+├── public
+│   ├── index.html
+│   ├── gallery.html
+│   ├── styles.css
+│   └── script.js
+└── galleries
+    └── example-client
+        └── example.jpg
+{
+  "name": "shotwithcam",
+  "version": "1.0.0",
+  "description": "Client photo delivery for ShotWithCam",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "dependencies": {
+    "archiver": "^6.0.2",
+    "express": "^4.18.2"
+  }
+}
+const express = require("express");
+const fs = require("fs");
+const path = require("path");
+const archiver = require("archiver");
+
+const app = express();
+const PORT = process.env.PORT || 3000;
+
+app.use(express.static("public"));
+app.use("/galleries", express.static("galleries"));
+
+app.get("/gallery/:galleryId", (req, res) => {
+  res.sendFile(path.join(__dirname, "public", "gallery.html"));
+});
+
+app.get("/api/gallery/:galleryId", (req, res) => {
+  const galleryPath = path.join(__dirname, "galleries", req.params.galleryId);
+
+  if (!fs.existsSync(galleryPath)) {
+    return res.status(404).json([]);
+  }
+
+  const images = fs.readdirSync(galleryPath);
+  res.json(images);
+});
+
+app.get("/api/download/:galleryId", (req, res) => {
+  const galleryPath = path.join(__dirname, "galleries", req.params.galleryId);
+
+  if (!fs.existsSync(galleryPath)) {
+    return res.status(404).send("Gallery not found");
+  }
+
+  res.setHeader("Content-Disposition", "attachment; filename=shotwithcam-photos.zip");
+
+  const archive = archiver("zip");
+  archive.pipe(res);
+  archive.directory(galleryPath, false);
+  archive.finalize();
+});
+
+app.listen(PORT, () => {
+  console.log(`ShotWithCam running on port ${PORT}`);
+});
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>ShotWithCam | Client Gallery</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <h1>ShotWithCam 📸</h1>
+  <p>Your photos are ready. Please use the private link provided.</p>
+</body>
+</html>
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>ShotWithCam | Gallery</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <h1>ShotWithCam</h1>
+  <a id="downloadZip" class="button">Download All Photos</a>
+  <div id="gallery" class="gallery"></div>
+
+  <script src="script.js"></script>
+</body>
+</html>
+const galleryId = window.location.pathname.split("/").pop();
+
+fetch(`/api/gallery/${galleryId}`)
+  .then(res => res.json())
+  .then(images => {
+    const gallery = document.getElementById("gallery");
+
+    images.forEach(file => {
+      const link = document.createElement("a");
+      link.href = `/galleries/${galleryId}/${file}`;
+      link.download = file;
+
+      const img = document.createElement("img");
+      img.src = link.href;
+
+      link.appendChild(img);
+      gallery.appendChild(link);
+    });
+
+    document.getElementById("downloadZip").href =
+      `/api/download/${galleryId}`;
+  });
+body {
+  font-family: Helvetica, Arial, sans-serif;
+  background: #f4f4f4;
+  text-align: center;
+  margin: 0;
+  padding: 40px;
+}
+
+h1 {
+  margin-bottom: 10px;
+}
+
+.gallery {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 15px;
+  padding: 30px;
+}
+
+img {
+  width: 100%;
+  border-radius: 8px;
+  transition: transform 0.2s;
+}
+
+img:hover {
+  transform: scale(1.02);
+}
+
+.button {
+  display: inline-block;
+  margin: 20px;
+  padding: 12px 22px;
+  background: black;
+  color: white;
+  text-decoration: none;
+  border-radius: 6px;
+}
